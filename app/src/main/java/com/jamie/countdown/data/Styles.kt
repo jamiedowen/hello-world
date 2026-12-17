@@ -14,7 +14,7 @@ val STYLES = listOf(
             bgType = BgType.GRADIENT, color1 = 0xFF1D1D1F.toInt(), color2 = 0xFF050505.toInt(), imagePath = it.imagePath,
             dim = 0f, textColor = 0xFFFFFFFF.toInt(), accentColor = HACIENDA_YELLOW,
             pattern = Pattern.HONEYCOMB, patternAlpha = 0.14f, band = Band.HAZARD,
-            font = NumberFont.POSTER, layout = TextLayout.CENTER, icon = "emoji_nature", emoji = "",
+            font = NumberFont.POSTER, layout = TextLayout.CENTER, icon = "emoji_nature", emoji = "🐝",
             showTitle = true, titleBadge = true, uppercase = true, showLabel = true,
             customLabel = if (it.mode == Mode.COUNT_DOWN && it.customLabel.isBlank()) "days to go" else it.customLabel,
             progress = Progress.HEXES, textShadow = false, cornerRadius = 0.12f,
@@ -25,7 +25,7 @@ val STYLES = listOf(
             bgType = BgType.GRADIENT, color1 = 0xFFF2C14E.toInt(), color2 = 0xFFB07D12.toInt(), dim = 0f,
             textColor = 0xFF141414.toInt(), accentColor = 0xFF141414.toInt(),
             pattern = Pattern.HONEYCOMB, patternAlpha = 0.16f, band = Band.NONE,
-            font = NumberFont.POSTER, icon = "emoji_nature", emoji = "", layout = TextLayout.CENTER,
+            font = NumberFont.POSTER, icon = "emoji_nature", emoji = "🐝", layout = TextLayout.CENTER,
             showTitle = true, titleBadge = true, uppercase = true, progress = Progress.HEXES, textShadow = false,
         )
     },

@@ -243,6 +243,8 @@ object WidgetRenderer {
         }
     }
 
+    private class Parts(val head: List<Row>, val tail: List<Row>, val sideIcon: Row?)
+
     private fun drawContent(c: Context, canvas: Canvas, e: Event, w: Float, h: Float, today: LocalDate) {
         val d = e.display(today)
         val pad = min(w, h) * 0.12f
@@ -251,63 +253,80 @@ object WidgetRenderer {
         val iconFile = if (e.emoji.isNotBlank()) null else "symbols.ttf"
         val side = e.layout == TextLayout.SIDE && iconText.isNotBlank()
 
-        // Build the rows for a given number size; shrink extras away on tiny widgets.
-        fun build(s: Float, extras: Boolean): Pair<List<Row>, Row?> {
-            val rows = mutableListOf<Row>()
+        /**
+         * head = name + number, tail = label, icon, progress, date.
+         * [k] enlarges the tail when it sits beside the number on wide widgets.
+         */
+        fun build(s: Float, extras: Boolean, k: Float): Parts {
+            val head = mutableListOf<Row>(); val tail = mutableListOf<Row>()
             val title = if (e.uppercase) e.title.uppercase() else e.title
-            if (extras && e.showTitle && title.isNotBlank()) rows +=
+            if (extras && e.showTitle && title.isNotBlank()) head +=
                 if (e.titleBadge) badgeRow(title, textPaint(c, e, "Poppins-SemiBold.ttf", s * 0.2f), e.accentColor)
                 else textRow(title, textPaint(c, e, "Poppins-Regular.ttf", s * 0.24f, 230), false)
-            rows += textRow(d.number, textPaint(c, e, e.font.file, s), true)
+            head += textRow(d.number, textPaint(c, e, e.font.file, s), true)
+            val ts = s * k
             if (e.showLabel && d.label.isNotBlank()) {
                 val label = if (e.uppercase) d.label.uppercase() else d.label
-                val lp = textPaint(c, e, if (e.uppercase) "Poppins-SemiBold.ttf" else "Poppins-Light.ttf", s * (if (e.uppercase) 0.19f else 0.24f), 170)
+                val lp = textPaint(c, e, if (e.uppercase) "Poppins-SemiBold.ttf" else "Poppins-Light.ttf", ts * (if (e.uppercase) 0.19f else 0.24f), 170)
                 if (e.uppercase) lp.letterSpacing = 0.12f
-                rows += textRow(label, lp, false)
+                tail += textRow(label, lp, false)
             }
             var icon: Row? = null
             if (iconText.isNotBlank()) {
-                val ip = textPaint(c, e, iconFile ?: "Poppins-Regular.ttf", s * (if (side) 0.9f else 0.42f))
+                val ip = textPaint(c, e, iconFile ?: "Poppins-Regular.ttf", if (side) s * 0.9f else ts * 0.42f)
                 if (iconFile == null) ip.typeface = Typeface.DEFAULT
                 icon = glyphRow(iconText, ip)
-                if (!side) rows += icon
+                if (!side) tail += icon
             }
             if (e.progress != Progress.NONE) {
                 val f = e.progressFraction(today)
-                rows += if (e.progress == Progress.BAR) barRow(e, f, s) else hexRow(e, f, s)
+                tail += if (e.progress == Progress.BAR) barRow(e, f, ts) else hexRow(e, f, ts)
             }
             if (extras && e.showDate) {
                 val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
                 val ds = e.date.format(fmt).let { if (e.uppercase) it.uppercase() else it }
-                rows += textRow(ds, textPaint(c, e, "Poppins-Regular.ttf", s * 0.2f, 170), false)
+                tail += textRow(ds, textPaint(c, e, "Poppins-Regular.ttf", ts * 0.2f, 170), false)
             }
-            return rows to icon
+            return Parts(head, tail, if (side) icon else null)
         }
 
         fun gap(s: Float) = s * 0.1f
-        fun measure(rows: List<Row>, icon: Row?, s: Float): Pair<Float, Float> {
-            val colW = rows.maxOf { it.w }
-            val colH = rows.sumOf { it.h.toDouble() }.toFloat() + gap(s) * (rows.size - 1)
-            return if (side && icon != null) (icon.w + gap(s) * 2.5f + colW) to max(colH, icon.h)
-            else colW to colH
+        fun colSize(rows: List<Row>, s: Float): Pair<Float, Float> =
+            if (rows.isEmpty()) 0f to 0f
+            else rows.maxOf { it.w } to rows.sumOf { it.h.toDouble() }.toFloat() + gap(s) * (rows.size - 1)
+
+        /** Columns left to right: [side icon], head(+tail when stacked), [tail when split]. */
+        fun columns(p: Parts, split: Boolean): List<List<Row>> = buildList {
+            p.sideIcon?.let { add(listOf(it)) }
+            if (split) { add(p.head); add(p.tail) } else add(p.head + p.tail)
         }
 
-        // Find the largest number size that fits (measure at a reference size, then scale).
-        fun fit(extras: Boolean): Triple<Float, List<Row>, Row?> {
-            val ref = 100f
-            val (r0, i0) = build(ref, extras)
-            val (mw, mh) = measure(r0, i0, ref)
-            var s = ref * min(availW / mw, availH / mh)
-            s = min(s, h * 0.62f) // keep it from looking cramped
-            val (r, i) = build(s, extras)
-            return Triple(s, r, i)
+        fun measure(cols: List<List<Row>>, s: Float): Pair<Float, Float> {
+            val sizes = cols.map { colSize(it, s) }
+            return (sizes.sumOf { it.first.toDouble() }.toFloat() + gap(s) * 2.5f * (cols.size - 1)) to sizes.maxOf { it.second }
         }
 
-        var (s, rows, icon) = fit(true)
-        if (s < h * 0.3f && (e.showTitle || e.showDate)) {
-            val again = fit(false); s = again.first; rows = again.second; icon = again.third
+        class Fit(val s: Float, val cols: List<List<Row>>)
+        // Largest number size that fits: measure at a reference size, then scale.
+        fun fit(extras: Boolean, split: Boolean): Fit {
+            val ref = 100f; val k = if (split) 1.35f else 1f
+            val (mw, mh) = measure(columns(build(ref, extras, k), split), ref)
+            val s = min(ref * min(availW / mw, availH / mh), h * 0.62f)
+            return Fit(s, columns(build(s, extras, k), split))
         }
-        val (bw, bh) = measure(rows, icon, s)
+
+        fun best(extras: Boolean): Fit {
+            val stacked = fit(extras, false)
+            val canSplit = !side && w / h >= 1.6f && build(100f, extras, 1f).tail.isNotEmpty()
+            if (!canSplit) return stacked
+            val split = fit(extras, true)
+            return if (split.s > stacked.s * 1.2f) split else stacked
+        }
+
+        var f = best(true)
+        if (f.s < h * 0.3f && (e.showTitle || e.showDate)) f = best(false)
+        val s = f.s
+        val (bw, bh) = measure(f.cols, s)
 
         val left = when (e.layout) {
             TextLayout.CENTER, TextLayout.SIDE -> (w - bw) / 2f
@@ -318,20 +337,18 @@ object WidgetRenderer {
             TextLayout.BOTTOM_LEFT -> h - pad - bh
             TextLayout.TOP_LEFT -> pad
         }
-        var colLeft = left
-        val colW = rows.maxOf { it.w }
-        if (side && icon != null) {
-            icon.draw(canvas, left, top + (bh - icon.h) / 2f, icon.w)
-            colLeft = left + icon.w + gap(s) * 2.5f
-        }
-        val colH = rows.sumOf { it.h.toDouble() }.toFloat() + gap(s) * (rows.size - 1)
-        var y = top + (bh - colH) / 2f
-        val centred = e.layout == TextLayout.CENTER
-        for (r in rows) {
-            val rw = if (r.stretch) colW else r.w
-            val x = if (centred) colLeft + (colW - rw) / 2f else colLeft
-            r.draw(canvas, x, y, rw)
-            y += r.h + gap(s)
+        val centred = e.layout == TextLayout.CENTER && f.cols.size == 1
+        var x0 = left
+        for (col in f.cols) {
+            val (cw, ch) = colSize(col, s)
+            var y = top + (bh - ch) / 2f
+            for (r in col) {
+                val rw = if (r.stretch) cw else r.w
+                val x = if (centred) x0 + (cw - rw) / 2f else x0
+                r.draw(canvas, x, y, rw)
+                y += r.h + gap(s)
+            }
+            x0 += cw + gap(s) * 2.5f
         }
     }
 }
