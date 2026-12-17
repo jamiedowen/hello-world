@@ -32,7 +32,7 @@ object WidgetRenderer {
 
     fun forgetPhoto(path: String) { photoCache.remove(path) }
 
-    private class Row(val w: Float, val h: Float, val draw: (Canvas, Float, Float) -> Unit)
+    private class Row(val w: Float, val h: Float, val stretch: Boolean = false, val draw: (Canvas, Float, Float, Float) -> Unit)
 
     fun render(c: Context, e: Event, width: Int, height: Int, today: LocalDate = LocalDate.now()): Bitmap {
         val w = max(width, 8); val h = max(height, 8)
@@ -49,7 +49,10 @@ object WidgetRenderer {
         canvas.clipPath(clip)
         drawBackground(canvas, e, w, h)
         if (e.dim > 0f) canvas.drawColor(Color.argb((e.dim.coerceIn(0f, 0.9f) * 255).toInt(), 0, 0, 0))
-        drawContent(c, canvas, e, w, h, today)
+        drawPattern(canvas, e, w, h)
+        val bandH = if (e.band == Band.NONE) 0f else max(6f, min(h * 0.1f, short * 0.14f))
+        if (bandH > 0f) drawBand(canvas, e, w, h, bandH)
+        drawContent(c, canvas, e, w, h - bandH, today)
         canvas.restore()
     }
 
@@ -75,6 +78,139 @@ object WidgetRenderer {
         }
     }
 
+
+    private fun hexPath(cx: Float, cy: Float, r: Float, path: Path = Path()): Path {
+        // pointy-top hexagon
+        for (i in 0 until 6) {
+            val a = Math.toRadians((60.0 * i) - 90.0)
+            val x = cx + r * Math.cos(a).toFloat(); val y = cy + r * Math.sin(a).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close(); return path
+    }
+
+    private fun drawPattern(canvas: Canvas, e: Event, w: Float, h: Float) {
+        if (e.pattern == Pattern.NONE) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = e.accentColor; alpha = (e.patternAlpha.coerceIn(0f, 1f) * 255).toInt()
+        }
+        val unit = min(w, h)
+        when (e.pattern) {
+            Pattern.HONEYCOMB -> {
+                val r = unit / 5.5f
+                p.style = Paint.Style.STROKE; p.strokeWidth = max(1.5f, r * 0.09f)
+                val dx = Math.sqrt(3.0).toFloat() * r; val dy = 1.5f * r
+                val path = Path()
+                var row = 0; var y = -r
+                while (y < h + r) {
+                    var x = if (row % 2 == 0) 0f else dx / 2
+                    while (x < w + dx) { hexPath(x, y, r * 0.94f, path); x += dx }
+                    y += dy; row++
+                }
+                canvas.drawPath(path, p)
+            }
+            Pattern.STRIPES -> {
+                val gap = unit / 6f
+                p.strokeWidth = gap * 0.35f
+                var x = -h
+                while (x < w) { canvas.drawLine(x, h, x + h, 0f, p); x += gap }
+            }
+            Pattern.DOTS -> {
+                val gap = unit / 7f
+                var y = gap / 2
+                while (y < h) { var x = gap / 2; while (x < w) { canvas.drawCircle(x, y, gap * 0.12f, p); x += gap }; y += gap }
+            }
+            Pattern.GRID -> {
+                val gap = unit / 6f; p.strokeWidth = max(1f, gap * 0.04f)
+                var x = 0f; while (x < w) { canvas.drawLine(x, 0f, x, h, p); x += gap }
+                var y = 0f; while (y < h) { canvas.drawLine(0f, y, w, y, p); y += gap }
+            }
+            Pattern.NONE -> {}
+        }
+    }
+
+    private fun drawBand(canvas: Canvas, e: Event, w: Float, h: Float, bh: Float) {
+        val top = h - bh
+        canvas.save(); canvas.clipRect(0f, top, w, h)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (e.band) {
+            Band.HAZARD -> {
+                canvas.drawColor(e.accentColor)
+                p.color = 0xFF111111.toInt()
+                val step = bh * 1.4f
+                var x = -bh
+                while (x < w + bh) {
+                    val path = Path().apply {
+                        moveTo(x, h); lineTo(x + step / 2, h); lineTo(x + step / 2 + bh, top); lineTo(x + bh, top); close()
+                    }
+                    canvas.drawPath(path, p); x += step
+                }
+            }
+            Band.ACCENT -> canvas.drawColor(e.accentColor)
+            Band.CHEVRONS -> {
+                p.color = e.accentColor; p.style = Paint.Style.STROKE; p.strokeWidth = bh * 0.22f
+                p.strokeJoin = Paint.Join.MITER
+                val step = bh * 0.9f; var x = 0f
+                while (x < w + step) {
+                    val path = Path().apply { moveTo(x, top + bh * 0.2f); lineTo(x + bh * 0.3f, top + bh / 2); lineTo(x, h - bh * 0.2f) }
+                    canvas.drawPath(path, p); x += step
+                }
+            }
+            Band.NONE -> {}
+        }
+        canvas.restore()
+    }
+
+    private fun onColour(bg: Int): Int {
+        val l = (0.299 * Color.red(bg) + 0.587 * Color.green(bg) + 0.114 * Color.blue(bg)) / 255
+        return if (l > 0.6) 0xFF111111.toInt() else Color.WHITE
+    }
+
+    /** The name inside a filled accent pill. */
+    private fun badgeRow(text: String, paint: Paint, accent: Int): Row {
+        paint.color = onColour(accent); paint.clearShadowLayer()
+        val cap = Rect().also { paint.getTextBounds("H", 0, 1, it) }.height().toFloat()
+        val padX = paint.textSize * 0.55f; val padY = paint.textSize * 0.32f
+        val tw = paint.measureText(text)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+        return Row(tw + padX * 2, cap + padY * 2) { cv, x, y, _ ->
+            val r = (cap + padY * 2) / 2f
+            cv.drawRoundRect(RectF(x, y, x + tw + padX * 2, y + cap + padY * 2), r * 0.35f, r * 0.35f, bg)
+            cv.drawText(text, x + padX, y + padY + cap, paint)
+        }
+    }
+
+    private fun barRow(e: Event, frac: Float, s: Float): Row {
+        val hgt = max(3f, s * 0.07f)
+        return Row(s * 1.4f, hgt, stretch = true) { cv, x, y, width ->
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = e.textColor; alpha = 60 }
+            val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = e.accentColor }
+            val r = hgt / 2
+            cv.drawRoundRect(RectF(x, y, x + width, y + hgt), r, r, bg)
+            if (frac > 0f) cv.drawRoundRect(RectF(x, y, x + max(hgt, width * frac), y + hgt), r, r, fg)
+        }
+    }
+
+    /** Ten hexagons, one per km, filled as the day gets closer. */
+    private fun hexRow(e: Event, frac: Float, s: Float): Row {
+        val n = 10
+        val r = s * 0.085f
+        val hexW = Math.sqrt(3.0).toFloat() * r
+        val gap = r * 0.25f
+        val total = n * hexW + (n - 1) * gap
+        val filled = Math.round(frac * n)
+        return Row(total, r * 2) { cv, x, y, _ ->
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = e.accentColor }
+            val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = e.textColor; alpha = 110; style = Paint.Style.STROKE; strokeWidth = max(1f, r * 0.16f)
+            }
+            for (i in 0 until n) {
+                val path = hexPath(x + hexW / 2 + i * (hexW + gap), y + r, r * 0.92f)
+                cv.drawPath(path, if (i < filled) fill else line)
+            }
+        }
+    }
+
     private fun textPaint(c: Context, e: Event, file: String, size: Float, alpha: Int = 255) =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = typeface(c, file)
@@ -91,18 +227,18 @@ object WidgetRenderer {
         return if (capHeightOnly) {
             // Use the cap height of the font, not this string, so "7" and "Today" line up the same.
             val cap = Rect().also { paint.getTextBounds("H", 0, 1, it) }
-            Row(width, cap.height().toFloat()) { cv, x, y -> cv.drawText(text, x, y + cap.height(), paint) }
+            Row(width, cap.height().toFloat()) { cv, x, y, _ -> cv.drawText(text, x, y + cap.height(), paint) }
         } else {
             val fm = paint.fontMetrics
             val hgt = (fm.descent - fm.ascent) * 0.82f
-            Row(width, hgt) { cv, x, y -> cv.drawText(text, x, y - fm.ascent * 0.86f, paint) }
+            Row(width, hgt) { cv, x, y, _ -> cv.drawText(text, x, y - fm.ascent * 0.86f, paint) }
         }
     }
 
     /** An icon glyph or emoji drawn from its tight bounds. */
     private fun glyphRow(text: String, paint: Paint): Row {
         val b = Rect(); paint.getTextBounds(text, 0, text.length, b)
-        return Row(b.width().toFloat(), b.height().toFloat()) { cv, x, y ->
+        return Row(b.width().toFloat(), b.height().toFloat()) { cv, x, y, _ ->
             cv.drawText(text, x - b.left, y - b.top, paint)
         }
     }
@@ -118,11 +254,17 @@ object WidgetRenderer {
         // Build the rows for a given number size; shrink extras away on tiny widgets.
         fun build(s: Float, extras: Boolean): Pair<List<Row>, Row?> {
             val rows = mutableListOf<Row>()
-            if (extras && e.showTitle && e.title.isNotBlank())
-                rows += textRow(e.title, textPaint(c, e, "Poppins-Regular.ttf", s * 0.24f, 230), false)
+            val title = if (e.uppercase) e.title.uppercase() else e.title
+            if (extras && e.showTitle && title.isNotBlank()) rows +=
+                if (e.titleBadge) badgeRow(title, textPaint(c, e, "Poppins-SemiBold.ttf", s * 0.2f), e.accentColor)
+                else textRow(title, textPaint(c, e, "Poppins-Regular.ttf", s * 0.24f, 230), false)
             rows += textRow(d.number, textPaint(c, e, e.font.file, s), true)
-            if (e.showLabel && d.label.isNotBlank())
-                rows += textRow(d.label, textPaint(c, e, "Poppins-Light.ttf", s * 0.24f, 170), false)
+            if (e.showLabel && d.label.isNotBlank()) {
+                val label = if (e.uppercase) d.label.uppercase() else d.label
+                val lp = textPaint(c, e, if (e.uppercase) "Poppins-SemiBold.ttf" else "Poppins-Light.ttf", s * (if (e.uppercase) 0.19f else 0.24f), 170)
+                if (e.uppercase) lp.letterSpacing = 0.12f
+                rows += textRow(label, lp, false)
+            }
             var icon: Row? = null
             if (iconText.isNotBlank()) {
                 val ip = textPaint(c, e, iconFile ?: "Poppins-Regular.ttf", s * (if (side) 0.9f else 0.42f))
@@ -130,9 +272,14 @@ object WidgetRenderer {
                 icon = glyphRow(iconText, ip)
                 if (!side) rows += icon
             }
+            if (e.progress != Progress.NONE) {
+                val f = e.progressFraction(today)
+                rows += if (e.progress == Progress.BAR) barRow(e, f, s) else hexRow(e, f, s)
+            }
             if (extras && e.showDate) {
                 val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
-                rows += textRow(e.date.format(fmt), textPaint(c, e, "Poppins-Regular.ttf", s * 0.2f, 170), false)
+                val ds = e.date.format(fmt).let { if (e.uppercase) it.uppercase() else it }
+                rows += textRow(ds, textPaint(c, e, "Poppins-Regular.ttf", s * 0.2f, 170), false)
             }
             return rows to icon
         }
@@ -174,15 +321,16 @@ object WidgetRenderer {
         var colLeft = left
         val colW = rows.maxOf { it.w }
         if (side && icon != null) {
-            icon.draw(canvas, left, top + (bh - icon.h) / 2f)
+            icon.draw(canvas, left, top + (bh - icon.h) / 2f, icon.w)
             colLeft = left + icon.w + gap(s) * 2.5f
         }
         val colH = rows.sumOf { it.h.toDouble() }.toFloat() + gap(s) * (rows.size - 1)
         var y = top + (bh - colH) / 2f
         val centred = e.layout == TextLayout.CENTER
         for (r in rows) {
-            val x = if (centred) colLeft + (colW - r.w) / 2f else colLeft
-            r.draw(canvas, x, y)
+            val rw = if (r.stretch) colW else r.w
+            val x = if (centred) colLeft + (colW - rw) / 2f else colLeft
+            r.draw(canvas, x, y, rw)
             y += r.h + gap(s)
         }
     }

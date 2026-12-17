@@ -3,6 +3,11 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+    inputs:
+      print_renders:
+        description: Print the widget render images into the log (for reviewing without downloading artifacts)
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -26,3 +31,6 @@ jobs:
         with:
           name: Countdown-apk
           path: app/build/outputs/apk/release/*.apk
+      - name: Print renders
+        if: ${{ inputs.print_renders }}
+        run: tar czf - -C app/build/renders . | base64 -w0 | sed 's/^/RENDERS:/'; echo

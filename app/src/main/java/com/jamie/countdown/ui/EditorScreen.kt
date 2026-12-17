@@ -90,6 +90,20 @@ fun EditorScreen(
                 Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
+                Group("Styles") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(STYLES, key = { it.name }) { st ->
+                            Column(
+                                Modifier.width(132.dp).clip(RoundedCornerShape(14.dp)).clickable { e = st.apply(e) },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                EventCard(st.apply(e), 1.9f, Modifier.fillMaxWidth())
+                                Text(st.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(e.title, { e = e.copy(title = it) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                 Group("Type") {
@@ -153,6 +167,52 @@ fun EditorScreen(
                 }
 
                 Group("Symbol") { SymbolPicker(e) { e = it } }
+
+                Group("Accent colour") {
+                    Text("Used for patterns, badges, bands and progress", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Swatches(e.accentColor) { e = e.copy(accentColor = it) }
+                    CustomColour(e.accentColor) { e = e.copy(accentColor = it) }
+                }
+
+                Group("Pattern") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Pattern.entries.forEach { FilterChip(e.pattern == it, { e = e.copy(pattern = it) }, { Text(it.label) }) }
+                    }
+                    if (e.pattern != Pattern.NONE) LabeledSlider("Pattern strength", e.patternAlpha, 0.03f..0.6f) { e = e.copy(patternAlpha = it) }
+                }
+
+                Group("Bottom band") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Band.entries.forEach { FilterChip(e.band == it, { e = e.copy(band = it) }, { Text(it.label) }) }
+                    }
+                }
+
+                Group("Progress") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Progress.entries.forEach { FilterChip(e.progress == it, { e = e.copy(progress = it) }, { Text(it.label) }) }
+                    }
+                    if (e.progress != Progress.NONE) {
+                        if (e.mode == Mode.COUNT_DOWN) {
+                            OutlinedButton({
+                                DatePickerDialog(ctx, { _, y, m, d -> e = e.copy(progressStart = LocalDate.of(y, m + 1, d)) },
+                                    e.progressStart.year, e.progressStart.monthValue - 1, e.progressStart.dayOfMonth).show()
+                            }, Modifier.padding(top = 6.dp)) {
+                                Text("Counting from " + e.progressStart.format(DateTimeFormatter.ofPattern("d MMM yyyy")))
+                            }
+                            Text("e.g. the day your training plan started. Hexagons: one per km.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Text("Fills towards your next milestone: 1 week, 30, 60, 90, 180 days, then each year.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                Group("Text extras") {
+                    Toggle("Name as a badge", e.titleBadge) { e = e.copy(titleBadge = it, showTitle = it || e.showTitle) }
+                    Toggle("CAPITALS", e.uppercase) { e = e.copy(uppercase = it) }
+                }
 
                 Group("Background") {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

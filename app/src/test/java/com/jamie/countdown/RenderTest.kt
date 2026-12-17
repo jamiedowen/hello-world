@@ -25,6 +25,9 @@ class RenderTest {
         assertEquals("151", Event(date = LocalDate.of(2027, 5, 17)).display(today).number)
         assertEquals("Today", Event(date = today).display(today).number)
         assertEquals("3 days ago", Event(date = today.minusDays(3)).display(today).let { it.number + " " + it.label })
+        val sober = Event(date = today.minusDays(277), mode = Mode.COUNT_UP)
+        assertEquals((277 - 180) / 185f, sober.progressFraction(today), 0.001f)
+        assertEquals(0.5f, Event(date = today.plusDays(10), progressStart = today.minusDays(10)).progressFraction(today), 0.001f)
         assertEquals("21w 4d", Event(date = today.plusDays(151), units = Units.WEEKS_DAYS).display(today).number)
     }
 
@@ -41,8 +44,12 @@ class RenderTest {
         val trip = Event(title = "Japan", date = LocalDate.of(2027, 4, 2), icon = "flight", units = Units.WEEKS_DAYS,
             layout = TextLayout.SIDE, bgType = BgType.GRADIENT, color1 = 0xFF2193B0.toInt(), color2 = 0xFF6DD5ED.toInt(),
             font = NumberFont.CONDENSED, showTitle = true)
+        val gmr = Event(title = "Manchester 10K", date = LocalDate.of(2027, 5, 23), progressStart = LocalDate.of(2026, 9, 1))
+        val styled = STYLES.map { st -> st.name.lowercase().replace(" ", "_") to st.apply(gmr) } +
+            ("sober_calm" to STYLES.first { it.name == "Calm streak" }.apply(sober.copy(customLabel = "days sober"))) +
+            ("sober_gmr" to STYLES.first().apply(sober))
         val sizes = listOf("1x1" to (180 to 180), "2x1" to (420 to 200), "4x1" to (900 to 200), "2x2" to (420 to 420), "4x2" to (900 to 420))
-        for ((name, e) in listOf("run" to run, "sober" to sober, "xmas" to xmas, "trip" to trip)) for ((s, wh) in sizes) {
+        for ((name, e) in listOf("run" to run, "sober" to sober, "xmas" to xmas, "trip" to trip) + styled) for ((s, wh) in sizes) {
             val b = WidgetRenderer.render(c, e, wh.first, wh.second, today)
             File(out, "$name-$s.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }

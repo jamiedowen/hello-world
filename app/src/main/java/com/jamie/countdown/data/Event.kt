@@ -28,6 +28,13 @@ enum class TextLayout(val label: String) {
     SIDE("Icon beside"),
 }
 
+enum class Pattern(val label: String) { NONE("None"), HONEYCOMB("Honeycomb"), STRIPES("Stripes"), DOTS("Dots"), GRID("Grid") }
+
+/** A strip along the bottom edge. */
+enum class Band(val label: String) { NONE("None"), HAZARD("Hazard stripes"), ACCENT("Accent"), CHEVRONS("Chevrons") }
+
+enum class Progress(val label: String) { NONE("None"), BAR("Bar"), HEXES("Hexagons") }
+
 /** Fonts bundled in assets/fonts. */
 enum class NumberFont(val label: String, val file: String) {
     THIN("Thin", "Poppins-Thin.ttf"),
@@ -37,6 +44,7 @@ enum class NumberFont(val label: String, val file: String) {
     BOLD_ITALIC("Bold italic", "Poppins-BoldItalic.ttf"),
     BLACK_ITALIC("Black italic", "Poppins-BlackItalic.ttf"),
     CONDENSED("Condensed", "BebasNeue-Regular.ttf"),
+    POSTER("Poster", "Anton-Regular.ttf"),
     SCRIPT("Script", "Pacifico-Regular.ttf"),
 }
 
@@ -71,6 +79,17 @@ data class Event(
     /** Corner radius as a fraction of the widget's shorter side (0..0.5). */
     val cornerRadius: Float = 0.18f,
     val createdAt: Long = System.currentTimeMillis(),
+    // ---- extra styling ----
+    val accentColor: Int = 0xFFFFD200.toInt(),
+    val pattern: Pattern = Pattern.NONE,
+    val patternAlpha: Float = 0.18f,
+    val band: Band = Band.NONE,
+    val progress: Progress = Progress.NONE,
+    /** Where progress starts for a countdown (e.g. when training began). */
+    val progressStart: LocalDate = LocalDate.now(),
+    /** Draw the name as a filled accent pill. */
+    val titleBadge: Boolean = false,
+    val uppercase: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("title", title); put("date", date.toString())
@@ -82,6 +101,9 @@ data class Event(
         put("showTitle", showTitle); put("showLabel", showLabel); put("showDate", showDate)
         put("textShadow", textShadow); put("cornerRadius", cornerRadius.toDouble())
         put("createdAt", createdAt)
+        put("accentColor", accentColor); put("pattern", pattern.name); put("patternAlpha", patternAlpha.toDouble())
+        put("band", band.name); put("progress", progress.name); put("progressStart", progressStart.toString())
+        put("titleBadge", titleBadge); put("uppercase", uppercase)
     }
 
     companion object {
@@ -114,6 +136,14 @@ data class Event(
                 textShadow = o.optBoolean("textShadow", d.textShadow),
                 cornerRadius = o.optDouble("cornerRadius", 0.18).toFloat(),
                 createdAt = o.optLong("createdAt", d.createdAt),
+                accentColor = o.optInt("accentColor", d.accentColor),
+                pattern = o.enum("pattern", d.pattern),
+                patternAlpha = o.optDouble("patternAlpha", 0.18).toFloat(),
+                band = o.enum("band", d.band),
+                progress = o.enum("progress", d.progress),
+                progressStart = runCatching { LocalDate.parse(o.getString("progressStart")) }.getOrDefault(d.progressStart),
+                titleBadge = o.optBoolean("titleBadge", d.titleBadge),
+                uppercase = o.optBoolean("uppercase", d.uppercase),
             )
         }
     }
@@ -168,4 +198,22 @@ fun Event.display(today: LocalDate = LocalDate.now()): Display {
         else -> autoUnit
     }
     return Display(number, customLabel.ifBlank { auto }, past, days)
+}
+
+private val MILESTONES = listOf(1L, 7, 14, 30, 60, 90, 180, 365)
+
+/**
+ * 0..1. Countdowns: how far from [Event.progressStart] to the date.
+ * Count-ups: progress towards the next milestone (1 week, 30 days, 90 days, 1 year, then each year).
+ */
+fun Event.progressFraction(today: LocalDate = LocalDate.now()): Float {
+    if (mode == Mode.COUNT_DOWN) {
+        val total = ChronoUnit.DAYS.between(progressStart, date).toFloat()
+        if (total <= 0f) return 1f
+        return (ChronoUnit.DAYS.between(progressStart, today) / total).coerceIn(0f, 1f)
+    }
+    val days = ChronoUnit.DAYS.between(date, today).coerceAtLeast(0)
+    val prev = MILESTONES.lastOrNull { it <= days }?.let { if (days >= 365) days / 365 * 365 else it } ?: 0L
+    val next = MILESTONES.firstOrNull { it > days } ?: ((days / 365 + 1) * 365)
+    return ((days - prev).toFloat() / (next - prev)).coerceIn(0f, 1f)
 }

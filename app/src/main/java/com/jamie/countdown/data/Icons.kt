@@ -8,12 +8,12 @@ val ICONS = listOf(
     "camping", "landscape", "forest", "park", "train", "directions_car", "directions_boat",
     "celebration", "cake", "redeem", "festival", "nightlife", "music_note", "theater_comedy", "confirmation_number",
     "restaurant", "wine_bar", "sports_bar", "local_bar", "favorite", "ecg_heart", "star", "rocket_launch",
-    "no_drinks", "smoke_free", "self_improvement", "spa", "eco", "local_florist", "local_fire_department",
+    "emoji_nature", "hexagon", "flag", "timer", "no_drinks", "smoke_free", "self_improvement", "spa", "eco", "local_florist", "local_fire_department",
     "bolt", "mood", "pets", "home", "work", "school", "event", "hourglass_top",
 )
 
 val EMOJIS = listOf(
-    "🏃", "🏅", "🏆", "✈️", "🏖️", "🌴", "⛰️", "🎄", "🎅", "🎂", "🎉", "💍", "❤️", "🎓",
+    "🏃", "🐝", "🏅", "🏆", "✈️", "🏖️", "🌴", "⛰️", "🎄", "🎅", "🎂", "🎉", "💍", "❤️", "🎓",
     "🎸", "🎟️", "⚽", "🚴", "🏊", "🧘", "🌱", "💪", "🔥", "⭐", "🌙", "☀️", "❄️", "🍾",
     "🚭", "🚫", "🍀", "🐶", "👶", "🏠",
 )

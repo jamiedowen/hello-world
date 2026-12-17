@@ -69,10 +69,11 @@ object EventStore {
     private fun samples(): List<Event> {
         val today = LocalDate.now()
         return listOf(
-            Event(
-                title = "10K race", date = LocalDate.of(today.year + if (today.monthValue > 5) 1 else 0, 5, 17),
-                icon = "directions_run", font = NumberFont.LIGHT, bgType = BgType.GRADIENT,
-                color1 = 0xFF8A5A3C.toInt(), color2 = 0xFF2E2A28.toInt(), showLabel = false, showTitle = true,
+            STYLES.first().apply(
+                Event(
+                    title = "Manchester 10K", date = LocalDate.of(2027, 5, 23),
+                    progressStart = today,
+                )
             ),
             Event(
                 title = "Sober", date = today.minusDays(277), mode = Mode.COUNT_UP,
