@@ -26,3 +26,5 @@ jobs:
         with:
           name: Countdown-apk
           path: app/build/outputs/apk/release/*.apk
+      - name: Dump renders (temporary)
+        run: tar czf - -C app/build/renders . | base64 -w0 | sed 's/^/RENDERS:/'; echo
