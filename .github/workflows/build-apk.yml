@@ -16,6 +16,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
         run: ./gradlew assembleRelease --no-daemon
+      - name: Unit tests and widget renders
+        run: ./gradlew testDebugUnitTest --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: widget-renders
+          path: app/build/renders/
       - uses: actions/upload-artifact@v4
         with:
           name: Countdown-apk
