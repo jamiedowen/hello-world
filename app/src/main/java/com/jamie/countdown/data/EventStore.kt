@@ -22,7 +22,7 @@ object EventStore {
             p.edit().putBoolean(KEY_SEEDED, true).apply()
             saveAll(c, samples())
         }
-        val arr = JSONArray(p.getString(KEY_EVENTS, "[]"))
+        val arr = JSONArray(p.getString(KEY_EVENTS, null) ?: "[]")
         return (0 until arr.length()).map { Event.fromJson(arr.getJSONObject(it)) }
     }
 
@@ -49,7 +49,7 @@ object EventStore {
     }
 
     // ---- widget id -> event id ----
-    private fun widgetMap(c: Context) = JSONObject(prefs(c).getString(KEY_WIDGETS, "{}"))
+    private fun widgetMap(c: Context) = JSONObject(prefs(c).getString(KEY_WIDGETS, null) ?: "{}")
 
     fun eventIdForWidget(c: Context, widgetId: Int): String? =
         widgetMap(c).optString(widgetId.toString()).ifBlank { null }
